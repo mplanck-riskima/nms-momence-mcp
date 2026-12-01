@@ -97,4 +97,20 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    if not sys.stdin.isatty():
+        print(
+            "auth_setup.py needs an interactive terminal (it prompts for a password).\n"
+            "Open a normal terminal window, cd into this folder, and run: uv run auth_setup.py",
+            file=sys.stderr,
+        )
+        raise SystemExit(2)
+    try:
+        raise SystemExit(main())
+    except (EOFError, KeyboardInterrupt):
+        print(
+            "\nCancelled - no changes were saved.\n"
+            "If you didn't cancel, this needs an interactive terminal: open a normal terminal "
+            "window, cd into this folder, and run: uv run auth_setup.py",
+            file=sys.stderr,
+        )
+        raise SystemExit(1)
