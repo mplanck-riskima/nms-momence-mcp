@@ -6,19 +6,56 @@ It runs on your machine over **stdio**: nothing is hosted, and your Momence cred
 
 ## What it can do
 
+The server covers **every staff-side ("host") operation in the Momence v2 API** (42 of 43; the only one left out is `logout`, which would revoke the server's own login). It does not include Momence's customer-side "member" endpoints. Those act as a logged-in *customer* and can't be used with a staff login.
+
+**Classes & bookings**
+
 | Tool | Momence endpoint(s) | Purpose |
 |---|---|---|
-| `list_sessions` | `GET /host/sessions` | Upcoming classes, with date range (`start_after` / `start_before`), teacher, location and paging filters |
-| `get_session_details` | `GET /host/sessions/{id}` + `GET /host/sessions/{id}/bookings` | Session info plus the full roster, with booking IDs and check-in status |
-| `search_members` | `POST /host/members/list` | Find customers by name, email or phone |
-| `get_member_details` | `GET /host/members/{id}` + `GET /host/members/{id}/bought-memberships/active` | Profile plus active memberships, packages and remaining credits |
+| `list_sessions` | `GET /host/sessions` | Classes by date range, type, teacher, location (upcoming by default) |
+| `get_session_details` | `GET /host/sessions/{id}` + `/bookings` | Session info plus the full roster, with booking IDs and check-in status |
 | `book_member_into_session` | `POST /host/checkout/compatible-memberships` → `/prices` → `/checkout`, or `POST /host/sessions/{id}/bookings/free` | Book using a membership or credits (auto-picks a compatible one), or a free/comp booking |
-| `cancel_session_booking` | `DELETE /host/session-bookings/{bookingId}` | Cancel, with refund, late-cancel and notification options |
-| `check_in_member` | `POST` / `DELETE /host/session-bookings/{bookingId}/check-in` | Check a member in, or undo a check-in |
+| `add_member_to_waitlist` | `POST /host/sessions/{id}/waitlist/bookings` | Waitlist a member for a full class |
+| `cancel_session_booking` | `DELETE /host/session-bookings/{id}` | Cancel, with refund, late-cancel and notification options |
+| `cancel_recurring_booking` | `DELETE /host/session-recurring-bookings/{id}` | Cancel a standing booking (optionally only after a given session) |
+| `check_in_member` | `POST` / `DELETE /host/session-bookings/{id}/check-in` | Check in, or undo a check-in |
+| `list_semesters` | `GET /host/semesters` | Semesters (groups of recurring classes) |
+
+**Members**
+
+| Tool | Momence endpoint(s) | Purpose |
+|---|---|---|
+| `search_members` | `POST /host/members/list` | Search by name, email or phone, or list or segment with advanced filters (visits, joined date, membership state, tags, custom fields…) |
+| `get_member_details` | `GET /host/members/{id}` + `/bought-memberships/active` | Profile, visit counts, custom fields, tags, plus active memberships, packs and credits |
+| `get_member_session_history` | `GET /host/members/{id}/sessions` | A member's past and future class bookings and attendance |
+| `get_member_appointments` | `GET /host/members/{id}/appointments` | A member's appointments |
+| `get_member_notes` | `GET /host/members/{id}/notes` | Staff notes on a member |
+| `create_member` | `POST /host/members` | Add a new customer |
+| `update_member` | `PUT /host/members/{id}/name`, `/email`, `/phone-number`; `DELETE …/phone-number` | Change name, email or phone |
+| `list_tags` / `tag_member` | `GET /host/tags`; `POST` / `DELETE /host/members/{id}/tags/{tagId}` | List tags; assign or remove a tag |
+
+**Memberships**
+
+| Tool | Momence endpoint(s) | Purpose |
+|---|---|---|
+| `list_memberships` | `GET /host/memberships` | The studio's catalog: prices, credits, duration, renewals, limits |
+| `update_membership_credits` | `PUT …/bought-memberships/{id}/credits` | Set a pack's remaining class or money credits |
+| `manage_membership_freeze` | `PUT` / `DELETE …/membership-freeze`, `-schedule-freeze`, `-schedule-unfreeze` | Freeze now or on a schedule, unfreeze, schedule or cancel an unfreeze |
+
+**Appointments, money & reporting**
+
+| Tool | Momence endpoint(s) | Purpose |
+|---|---|---|
+| `list_appointments` | `GET /host/appointments/reservations` | All appointments with attendees and paid status |
+| `list_sales` | `GET /host/sales` | Sales line items and payment methods (*experimental in Momence; may need enabling by Momence support*) |
+| `get_payment_transaction` | `GET /host/payment-transactions/{id}` | One payment: amounts, fees, methods, refunds, failure reason |
+| `run_report` / `get_report` | `POST /host/reports`, `GET /host/reports/{id}` | **Total sales**, **payroll** and **franchise gift-card reconciliation** reports for a date range. Limited to 100 runs a day; needs `MOMENCE_HOST_ID` |
+| `list_customer_leads` | `GET /host/customer-leads` + `-lead-sources` + `-lead-stages` | Leads, with their source, stage and conversion |
+| `get_my_profile` | `GET /auth/profile` | Which staff account this server is logged in as |
 
 Bookings can be identified either by `booking_id` or by `session_id` + `member_id`.
 
-> **Heads-up:** booking, cancelling and check-in change live studio data. Claude is told to confirm with you when your intent is unclear.
+> **Heads-up:** booking, waitlisting, cancelling, check-in, member edits, tags, credits and freezes all change live studio data. Claude is told to confirm with you when your intent is unclear.
 
 ---
 
@@ -160,7 +197,8 @@ It writes `MOMENCE_CLIENT_ID`, `MOMENCE_CLIENT_SECRET`, `MOMENCE_ACCESS_TOKEN`, 
 | `MOMENCE_REFRESH_TOKEN` | yes | Written by `auth_setup.py`; rotated automatically |
 | `MOMENCE_ACCESS_TOKEN` | auto | Cached access token |
 | `MOMENCE_ACCESS_TOKEN_EXPIRES_AT` | auto | Expiry of the cached access token |
-| `MOMENCE_ENV_FILE` | no | Path to the credentials file to use instead of `<project>/.env` (see [Multiple accounts](#multiple-accounts)) |
+| `MOMENCE_ENV_FILE` | no | Path to the credentials file to use instead of `<project>/.env` (see [Multiple studios](#multiple-studios)) |
+| `MOMENCE_HOST_ID` | for reports | Your studio's Momence host ID, used by `run_report` (the API needs it in every report request) |
 | `MOMENCE_BASE_URL` | no | Defaults to `https://api.momence.com/api/v2` |
 | `MOMENCE_LOG_LEVEL` | no | `DEBUG` / `INFO` (default) / `WARNING` |
 
