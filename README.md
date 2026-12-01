@@ -160,10 +160,39 @@ It writes `MOMENCE_CLIENT_ID`, `MOMENCE_CLIENT_SECRET`, `MOMENCE_ACCESS_TOKEN`, 
 | `MOMENCE_REFRESH_TOKEN` | yes | Written by `auth_setup.py`; rotated automatically |
 | `MOMENCE_ACCESS_TOKEN` | auto | Cached access token |
 | `MOMENCE_ACCESS_TOKEN_EXPIRES_AT` | auto | Expiry of the cached access token |
+| `MOMENCE_ENV_FILE` | no | Path to the credentials file to use instead of `<project>/.env` (see [Multiple accounts](#multiple-accounts)) |
 | `MOMENCE_BASE_URL` | no | Defaults to `https://api.momence.com/api/v2` |
 | `MOMENCE_LOG_LEVEL` | no | `DEBUG` / `INFO` (default) / `WARNING` |
 
 Logs go to **stderr only**, because stdout carries the MCP protocol. In Claude Code, use `claude --debug`. In Claude Desktop, see `~/Library/Logs/Claude/mcp-server-momence.log` (macOS) or `%APPDATA%\Claude\logs\mcp-server-momence.log` (Windows).
+
+---
+
+## Multiple accounts
+
+To connect more than one Momence login or API client (for example one per studio), give each its own credentials file with `MOMENCE_ENV_FILE` and register the server once per account under a different name.
+
+```bash
+# 1. Log in once per account (creates the file; the folder is created if needed)
+MOMENCE_ENV_FILE=~/.momence/studio-b.env uv run auth_setup.py
+
+# 2. Register each account with Claude Code under its own name
+claude mcp add momence-studio-b --scope user \
+  -e MOMENCE_ENV_FILE=$HOME/.momence/studio-b.env \
+  -- ~/.local/bin/uv --directory ~/momence-mcp run server.py
+```
+
+For Claude Desktop, add one entry per account with an `"env"` block:
+
+```json
+"momence-studio-b": {
+  "command": "/Users/YOU/.local/bin/uv",
+  "args": ["--directory", "/Users/YOU/momence-mcp", "run", "server.py"],
+  "env": { "MOMENCE_ENV_FILE": "/Users/YOU/.momence/studio-b.env" }
+}
+```
+
+Each server exposes the same tools, so Claude tells the accounts apart by server name. Use absolute paths, and keep these files private: they hold credentials. Without `MOMENCE_ENV_FILE`, nothing changes and `.env` in the project folder is used.
 
 ---
 
