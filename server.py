@@ -97,7 +97,8 @@ class MomenceClient:
             if not (client_id and client_secret and self.refresh_token):
                 raise MomenceError(
                     "Momence is not authenticated: MOMENCE_CLIENT_ID, MOMENCE_CLIENT_SECRET "
-                    "and MOMENCE_REFRESH_TOKEN must be set in .env. Run `uv run auth_setup.py` "
+                    f"and MOMENCE_REFRESH_TOKEN must be set in {ENV_PATH}. Run "
+                    f"`MOMENCE_ENV_FILE={ENV_PATH} uv run auth_setup.py` "
                     "in the momence-mcp folder, then retry."
                 )
             log.info("Refreshing Momence access token")

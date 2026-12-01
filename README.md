@@ -2,7 +2,7 @@
 
 A local [Model Context Protocol](https://modelcontextprotocol.io) server that lets Claude (Claude Code or Claude Desktop) manage a Momence studio through the **Momence v2 host API** (`https://api.momence.com/api/v2`).
 
-It runs on your machine over **stdio**: nothing is hosted, and your Momence credentials stay in a local `.env` file. It works on **macOS and Windows**.
+It runs on your machine over **stdio**: nothing is hosted, and your Momence credentials stay in local `.env` files. It works on **macOS and Windows**, and can connect to **one or several studios** (see [Multiple studios](#multiple-studios)).
 
 ## What it can do
 
@@ -49,7 +49,7 @@ Install the Momence MCP server from https://github.com/mplanck-riskima/nms-momen
 4. Run the installer non-interactively:
    - macOS:   cd ~/momence-mcp && chmod +x install-mac.sh && ./install-mac.sh --skip-auth
    - Windows: powershell -ExecutionPolicy Bypass -File "$env:USERPROFILE\momence-mcp\install-windows.ps1" -SkipAuth
-5. Confirm the server is registered with `claude mcp get momence`.
+5. Confirm the server is registered with `claude mcp get momence`. (For several studios, follow "Multiple studios" in the README after the install instead.)
 6. Show me the Claude Desktop JSON snippet the installer printed and where that config file lives.
 7. Then STOP. Tell me to open a NEW terminal window and run `uv run auth_setup.py` inside the
    momence-mcp folder myself. It asks for the Momence client ID, client secret, staff email and
@@ -143,7 +143,7 @@ Content-Type: application/x-www-form-urlencoded
 grant_type=password&username=<email>&password=<password>
 ```
 
-It writes `MOMENCE_CLIENT_ID`, `MOMENCE_CLIENT_SECRET`, `MOMENCE_ACCESS_TOKEN`, `MOMENCE_ACCESS_TOKEN_EXPIRES_AT` and `MOMENCE_REFRESH_TOKEN` to `.env`. If client ID and secret values are already in `.env`, press Enter to keep them.
+It writes `MOMENCE_CLIENT_ID`, `MOMENCE_CLIENT_SECRET`, `MOMENCE_ACCESS_TOKEN`, `MOMENCE_ACCESS_TOKEN_EXPIRES_AT` and `MOMENCE_REFRESH_TOKEN` to `.env`. If client ID and secret values are already in the file, press Enter to keep them. The file is `.env` by default, or the one named in `MOMENCE_ENV_FILE`; the helper prints which file it will write to.
 
 **Why a staff login is needed:** Momence's token endpoint only supports the `password`, `refresh_token` and `authorization_code` grants; there is no client-credentials-only grant. Host API calls always act *as a staff user*. The email and password are used **once** and are **never stored**. After that, only the refresh token is used.
 
@@ -168,31 +168,68 @@ Logs go to **stderr only**, because stdout carries the MCP protocol. In Claude C
 
 ---
 
-## Multiple accounts
+## Multiple studios
 
-To connect more than one Momence login or API client (for example one per studio), give each its own credentials file with `MOMENCE_ENV_FILE` and register the server once per account under a different name.
+Each Momence studio (or login) gets its **own credentials file** and its **own server registration**. The server picks its file from the `MOMENCE_ENV_FILE` variable, and falls back to `.env` in the project folder when it isn't set. A single-studio install needs none of this.
 
-```bash
-# 1. Log in once per account (creates the file; the folder is created if needed)
-MOMENCE_ENV_FILE=~/.momence/studio-b.env uv run auth_setup.py
+**Convention:** keep one file per studio in the project folder, named `.env.<studio>`, for example `.env.lakeoswego`, `.env.katy`, `.env.houston`. These match the `.env.*` rule in `.gitignore`, so they're never committed. Register each as `momence-<studio>`.
 
-# 2. Register each account with Claude Code under its own name
-claude mcp add momence-studio-b --scope user \
-  -e MOMENCE_ENV_FILE=$HOME/.momence/studio-b.env \
-  -- ~/.local/bin/uv --directory ~/momence-mcp run server.py
+**1. Create the file and add that studio's API client credentials** (copy `.env.example`, or create a file with these names and no values):
+
+```
+MOMENCE_CLIENT_ID=
+MOMENCE_CLIENT_SECRET=
+MOMENCE_ACCESS_TOKEN=
+MOMENCE_ACCESS_TOKEN_EXPIRES_AT=
+MOMENCE_REFRESH_TOKEN=
 ```
 
-For Claude Desktop, add one entry per account with an `"env"` block:
+Fill in only the client ID and secret. The three token lines are written by the login helper. On macOS, run `chmod 600 .env.<studio>`.
+
+**2. Log in once per studio** with that studio's staff user (in a normal terminal):
+
+```bash
+# macOS
+cd ~/momence-mcp && MOMENCE_ENV_FILE=.env.katy uv run auth_setup.py
+```
+```powershell
+# Windows (PowerShell)
+cd $env:USERPROFILE\momence-mcp; $env:MOMENCE_ENV_FILE = ".env.katy"; uv run auth_setup.py
+```
+
+**3. Register each studio with Claude Code**, using absolute paths:
+
+```bash
+# macOS
+claude mcp add momence-katy --scope user \
+  -e MOMENCE_ENV_FILE=$HOME/momence-mcp/.env.katy \
+  -- ~/.local/bin/uv --directory ~/momence-mcp run server.py
+```
+```powershell
+# Windows (PowerShell)
+claude mcp add momence-katy --scope user `
+  -e MOMENCE_ENV_FILE=$env:USERPROFILE\momence-mcp\.env.katy `
+  -- "$env:USERPROFILE\.local\bin\uv.exe" --directory "$env:USERPROFILE\momence-mcp" run server.py
+```
+
+**4. For Claude Desktop**, add one entry per studio with an `"env"` block, then fully quit and reopen the app:
 
 ```json
-"momence-studio-b": {
+"momence-katy": {
   "command": "/Users/YOU/.local/bin/uv",
   "args": ["--directory", "/Users/YOU/momence-mcp", "run", "server.py"],
-  "env": { "MOMENCE_ENV_FILE": "/Users/YOU/.momence/studio-b.env" }
+  "env": { "MOMENCE_ENV_FILE": "/Users/YOU/momence-mcp/.env.katy" }
 }
 ```
 
-Each server exposes the same tools, so Claude tells the accounts apart by server name. Use absolute paths, and keep these files private: they hold credentials. Without `MOMENCE_ENV_FILE`, nothing changes and `.env` in the project folder is used.
+**5. Check it:** run `claude mcp list`, then ask Claude to list classes for each studio.
+
+Things to know:
+- Every server exposes the same tools. Claude tells the studios apart by the server name (`momence-katy`, `momence-houston`), so name them clearly and say which studio you mean in your request.
+- Each studio needs its own API client ID and secret, and a staff user that belongs to that studio. A user's permissions in one studio don't carry to another.
+- Tokens refresh independently per file, so logging in to one studio never affects another.
+- To add a studio later, repeat steps 1-5. To remove one, run `claude mcp remove momence-<studio> --scope user` and delete its entry from the Desktop config and its `.env.<studio>` file.
+- The installers set up the single default `momence` server using `.env`. For a multi-studio setup, use the steps above instead (you can skip the default registration, or remove it with `claude mcp remove momence --scope user`).
 
 ---
 
@@ -228,13 +265,16 @@ Then restart Claude Code or Claude Desktop.
 | Windows: "running scripts is disabled on this system" | Use `powershell -ExecutionPolicy Bypass -File .\install-windows.ps1` |
 | `HTTP 403` | The staff user lacks permission for that action in Momence |
 | `err-incompatible-membership`, `err-session-is-full`, … | A Momence business-rule error; the message explains what went wrong |
-| Server not listed in `/mcp` | Re-run the installer, or check `claude mcp list` / `claude mcp get momence` |
+| Server not listed in `/mcp` | Re-run the installer, or check `claude mcp list` / `claude mcp get momence` (or `momence-<studio>`) |
+| One studio says "not authenticated" but others work | That studio's `.env.<studio>` is missing tokens: run `MOMENCE_ENV_FILE=.env.<studio> uv run auth_setup.py` |
+| `HTTP 401 invalid_client` at login | The client ID or secret for that studio is wrong or from another account: re-copy them into its file |
+| Studio tools ignore their file and use `.env` | The code is older than `MOMENCE_ENV_FILE` support: run `git pull && uv sync` and restart |
 | Claude Desktop: "spawn uv ENOENT" | Use the absolute path to `uv` in `command` (`which uv` / `where uv`) |
 
 ## Security notes
-- `.env` holds live credentials. It is gitignored, and on macOS it is created with `chmod 600`. Never commit or share it.
+- `.env` and every `.env.<studio>` file hold live credentials. They are gitignored (`.env` and `.env.*`, except `.env.example`), and on macOS should be `chmod 600`. Never commit or share them.
 - Each install (each studio / client) should run `auth_setup.py` with its **own** credentials.
-- To revoke access, remove the API client or staff user in Momence, or delete `.env`.
+- To revoke access, remove the API client or staff user in Momence, or delete the `.env` / `.env.<studio>` file.
 
 ## Project layout
 ```
@@ -243,5 +283,5 @@ momence_auth.py      shared OAuth token helpers
 auth_setup.py        one-time Momence login CLI
 install-mac.sh       macOS installer
 install-windows.ps1  Windows installer
-.env.example         config template
+.env.example         config template (copy to .env or .env.<studio>)
 ```
