@@ -11,7 +11,10 @@ import httpx
 from dotenv import set_key
 
 PROJECT_DIR = Path(__file__).resolve().parent
-ENV_PATH = PROJECT_DIR / ".env"
+# MOMENCE_ENV_FILE lets you run several accounts side by side: each server
+# registration points at its own credentials file. Defaults to <project>/.env.
+_env_override = os.environ.get("MOMENCE_ENV_FILE", "").strip()
+ENV_PATH = Path(_env_override).expanduser().resolve() if _env_override else PROJECT_DIR / ".env"
 DEFAULT_BASE_URL = "https://api.momence.com/api/v2"
 
 

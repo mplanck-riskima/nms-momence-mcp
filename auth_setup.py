@@ -80,6 +80,7 @@ def main() -> int:
         print(f"Could not reach Momence: {exc}", file=sys.stderr)
         return 1
 
+    ENV_PATH.parent.mkdir(parents=True, exist_ok=True)
     ENV_PATH.touch(exist_ok=True)
     set_key(str(ENV_PATH), "MOMENCE_CLIENT_ID", client_id, quote_mode="never")
     set_key(str(ENV_PATH), "MOMENCE_CLIENT_SECRET", client_secret, quote_mode="never")
@@ -89,7 +90,7 @@ def main() -> int:
     except OSError:
         pass
 
-    print("Success! Tokens saved to .env.")
+    print("Success! Tokens saved.")
     if tokens.get("refresh_token_expires_at"):
         print(f"Refresh token valid until {tokens['refresh_token_expires_at']}.")
     print("The MCP server will refresh the access token automatically.")
