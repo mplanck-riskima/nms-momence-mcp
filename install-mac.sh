@@ -5,6 +5,9 @@
 #   3. runs the Momence login helper (if no tokens yet)
 #   4. registers the server with Claude Code (user scope)
 #   5. prints the Claude Desktop config snippet
+#
+# Usage:  ./install-mac.sh              (interactive)
+#         ./install-mac.sh --skip-auth  (skip Momence login, e.g. when run by Claude Code)
 set -euo pipefail
 
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -30,11 +33,14 @@ if [ ! -f .env ]; then
   cp .env.example .env
   chmod 600 .env
 fi
-if ! grep -qE '^MOMENCE_REFRESH_TOKEN=.+' .env; then
+if grep -qE '^MOMENCE_REFRESH_TOKEN=.+' .env; then
+  echo "==> Momence tokens already present in .env (re-run 'uv run auth_setup.py' to change login)"
+elif [ "${1:-}" = "--skip-auth" ] || [ ! -t 0 ]; then
+  echo "!!  Momence login still needed. In a terminal, run:"
+  echo "    cd \"$DIR\" && uv run auth_setup.py"
+else
   echo "==> No Momence tokens yet - starting login helper"
   "$UV" run auth_setup.py
-else
-  echo "==> Momence tokens already present in .env (re-run 'uv run auth_setup.py' to change login)"
 fi
 
 # 4. Claude Code -------------------------------------------------------------

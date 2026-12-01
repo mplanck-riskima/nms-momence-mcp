@@ -2,7 +2,7 @@
 
 A local [Model Context Protocol](https://modelcontextprotocol.io) server that lets Claude (Claude Code or Claude Desktop) manage a Momence studio through the **Momence v2 host API** (`https://api.momence.com/api/v2`).
 
-It runs on your machine over **stdio**: nothing is hosted, and your Momence credentials stay in a local `.env` file.
+It runs on your machine over **stdio**: nothing is hosted, and your Momence credentials stay in a local `.env` file. It works on **macOS and Windows**.
 
 ## What it can do
 
@@ -22,95 +22,97 @@ Bookings can be identified either by `booking_id` or by `session_id` + `member_i
 
 ---
 
-## Quick start on a Mac (recommended for client installs)
+## Before you start
 
-Requirements: macOS, [Claude Code](https://claude.com/claude-code) installed (`claude` on your PATH), and a Momence account with API access.
+You need:
+- **[Claude Code](https://claude.com/claude-code)** installed, so `claude` works in a terminal. Claude Desktop is optional.
+- **Momence API client credentials**: a `client_id` and `client_secret`. Create them in the Momence dashboard's API / developer settings, or ask Momence support.
+- **A Momence staff login** (email and password) that the server will act as. A dedicated user such as "Claude Assistant", with only the permissions you want Claude to have, is recommended.
 
-1. **Copy this folder to the Mac.** For example, `git clone` it or unzip it to `~/momence-mcp`. Do **not** copy someone else's `.env`.
-2. **Run the installer:**
-   ```bash
-   cd ~/momence-mcp
-   chmod +x install-mac.sh
-   ./install-mac.sh
-   ```
-   The installer:
-   - installs [`uv`](https://docs.astral.sh/uv/) if it's missing (Python is handled automatically, so no separate Python install is needed)
-   - installs dependencies (`uv sync`)
-   - runs the **Momence login helper**, which asks for the client ID, client secret, staff email and password (see below)
-   - registers the server with Claude Code (`claude mcp add momence --scope user …`)
-   - prints a ready-to-paste Claude Desktop config snippet
-3. **Restart Claude Code** and ask: *"List my Momence classes for this week."* Use `/mcp` in Claude Code to confirm `momence` is connected.
-
-That's it. The server refreshes its own access token, so you shouldn't need to log in again unless the refresh token expires or is revoked.
+You do **not** need to install Python. The installer sets up [`uv`](https://docs.astral.sh/uv/), which downloads the right Python automatically.
 
 ---
 
-## Authentication
+## Option A: let Claude Code install it (easiest)
 
-### 1. Get API client credentials from Momence
-In the Momence dashboard, open the API / developer settings and create (or ask Momence support for) an **API client**. You will get:
+Open a terminal, run `claude`, and paste this prompt:
 
-- `MOMENCE_CLIENT_ID`
-- `MOMENCE_CLIENT_SECRET`
+````text
+Install the Momence MCP server from https://github.com/mplanck-riskima/nms-momence-mcp on this computer.
 
-### 2. Log in once with a staff account
-```bash
-uv run auth_setup.py
-```
-The helper prompts for the client ID and secret, plus a **staff username (email) and password**. It calls:
+1. Detect whether this is macOS or Windows.
+2. Make sure git is available. On macOS, run `xcode-select --install` if git is missing. On Windows, run
+   `winget install --id Git.Git -e`. If git can't be installed, download
+   https://github.com/mplanck-riskima/nms-momence-mcp/archive/refs/heads/main.zip and unzip it instead.
+3. Get the code into my home folder as `momence-mcp`. On macOS that's ~/momence-mcp; on Windows it's
+   %USERPROFILE%\momence-mcp. If the folder already exists, run `git pull` there instead of cloning.
+4. Run the installer non-interactively:
+   - macOS:   cd ~/momence-mcp && chmod +x install-mac.sh && ./install-mac.sh --skip-auth
+   - Windows: powershell -ExecutionPolicy Bypass -File "$env:USERPROFILE\momence-mcp\install-windows.ps1" -SkipAuth
+5. Confirm the server is registered with `claude mcp get momence`.
+6. Show me the Claude Desktop JSON snippet the installer printed and where that config file lives.
+7. Then STOP. Tell me to open a NEW terminal window and run `uv run auth_setup.py` inside the
+   momence-mcp folder myself. It asks for the Momence client ID, client secret, staff email and
+   password, which I must type there. Never ask me to paste those values into this chat.
+8. After I've done that, tell me to restart Claude Code and test with:
+   "List my Momence classes for this week".
+````
 
-```
-POST https://api.momence.com/api/v2/auth/token
-Authorization: Basic base64(client_id:client_secret)
-Content-Type: application/x-www-form-urlencoded
-
-grant_type=password&username=<email>&password=<password>
-```
-
-It then writes `MOMENCE_CLIENT_ID`, `MOMENCE_CLIENT_SECRET`, `MOMENCE_ACCESS_TOKEN`, `MOMENCE_ACCESS_TOKEN_EXPIRES_AT` and `MOMENCE_REFRESH_TOKEN` to `.env`, with permissions set to `600`.
-
-**Why a staff login is needed:** Momence's token endpoint only supports the `password`, `refresh_token` and `authorization_code` grants; there is no client-credentials-only grant. Host API calls always act *as a staff user*. The username and password are used **once** and are **never stored**. After that, only the refresh token is used.
-
-> Tip: create a dedicated staff user (e.g. "Claude Assistant") with only the permissions you want Claude to have. Its actions then show clearly in Momence's activity history.
-
-### 3. Automatic token refresh
-On every call the server:
-- uses the cached access token, refreshing it ~60 seconds before `accessTokenExpiresAt`
-- on any `401`, calls `grant_type=refresh_token` (HTTP Basic client auth), retries the request once, and
-- saves the new access and refresh tokens back to `.env`
-
-If the refresh itself fails, the tool returns a clear message telling you to run `uv run auth_setup.py` again. Re-running it while the server is up works fine: the server picks up the new tokens from `.env` on its next refresh.
-
----
-
-## Manual setup (any OS)
+Then do the one step Claude can't do for you: **log in to Momence** in a separate terminal.
 
 ```bash
-# 1. install uv: https://docs.astral.sh/uv/getting-started/installation/
-curl -LsSf https://astral.sh/uv/install.sh | sh     # macOS / Linux
-# 2. install deps
-uv sync
-# 3. log in
-uv run auth_setup.py
-# 4. sanity check
-uv run python -c "import server"
+# macOS
+cd ~/momence-mcp && uv run auth_setup.py
 ```
-
-### Register with Claude Code
-```bash
-claude mcp add momence --scope user -- uv --directory "$(pwd)" run server.py
-```
-(Use `--scope project` instead to share the registration via a `.mcp.json` in a repo. Omit `--scope` to register it for the current directory only.)
-
-On Windows PowerShell:
 ```powershell
-claude mcp add momence --scope user -- uv --directory "$PWD" run server.py
+# Windows (PowerShell)
+cd $env:USERPROFILE\momence-mcp; uv run auth_setup.py
 ```
 
-### Register with Claude Desktop
-Edit `claude_desktop_config.json`:
-- macOS: `~/Library/Application Support/Claude/claude_desktop_config.json`
-- Windows: `%APPDATA%\Claude\claude_desktop_config.json`
+Restart Claude Code, run `/mcp` to confirm `momence` is connected, and ask: *"List my Momence classes for this week."*
+
+---
+
+## Option B: install by hand
+
+### macOS
+```bash
+git clone https://github.com/mplanck-riskima/nms-momence-mcp.git ~/momence-mcp
+cd ~/momence-mcp
+chmod +x install-mac.sh
+./install-mac.sh
+```
+
+### Windows (PowerShell)
+```powershell
+git clone https://github.com/mplanck-riskima/nms-momence-mcp.git $env:USERPROFILE\momence-mcp
+cd $env:USERPROFILE\momence-mcp
+powershell -ExecutionPolicy Bypass -File .\install-windows.ps1
+```
+
+No git? Download the [ZIP](https://github.com/mplanck-riskima/nms-momence-mcp/archive/refs/heads/main.zip), unzip it to the folder above, and run the same installer command.
+
+Both installers:
+1. install `uv` if it's missing
+2. install dependencies (`uv sync`) and check that the server imports
+3. run the Momence login helper (`auth_setup.py`) if `.env` has no tokens yet
+4. register the server with Claude Code: `claude mcp add momence --scope user -- <uv> --directory <folder> run server.py`
+5. print a ready-to-paste Claude Desktop config snippet
+
+Re-running an installer is safe. It updates dependencies and the registration, and keeps your existing login.
+
+---
+
+## Claude Desktop (optional)
+
+Claude Desktop uses the same local server. Add the snippet the installer printed to:
+
+| OS | Config file |
+|---|---|
+| macOS | `~/Library/Application Support/Claude/claude_desktop_config.json` |
+| Windows | `%APPDATA%\Claude\claude_desktop_config.json` |
+
+The easiest way to open the file is in Claude Desktop: **Settings → Developer → Edit Config**.
 
 ```json
 {
@@ -122,7 +124,30 @@ Edit `claude_desktop_config.json`:
   }
 }
 ```
-Use **absolute paths**: Claude Desktop does not load your shell `PATH`. `which uv` shows the right `command` value. Restart Claude Desktop after editing.
+
+On Windows, the paths look like `"C:\\Users\\YOU\\.local\\bin\\uv.exe"` and `"C:\\Users\\YOU\\momence-mcp"`. Backslashes must be doubled in JSON.
+
+Use **absolute paths**: Claude Desktop doesn't load your shell `PATH`. If you already have an `"mcpServers"` block, add `"momence"` inside it. Then **fully quit** Claude Desktop (from the tray or menu bar, not just the window) and reopen it. The Momence tools appear under the tools (🔨) menu.
+
+---
+
+## Authentication details
+
+`auth_setup.py` prompts for the client ID and secret plus a staff email and password, and calls:
+
+```
+POST https://api.momence.com/api/v2/auth/token
+Authorization: Basic base64(client_id:client_secret)
+Content-Type: application/x-www-form-urlencoded
+
+grant_type=password&username=<email>&password=<password>
+```
+
+It writes `MOMENCE_CLIENT_ID`, `MOMENCE_CLIENT_SECRET`, `MOMENCE_ACCESS_TOKEN`, `MOMENCE_ACCESS_TOKEN_EXPIRES_AT` and `MOMENCE_REFRESH_TOKEN` to `.env`. If client ID and secret values are already in `.env`, press Enter to keep them.
+
+**Why a staff login is needed:** Momence's token endpoint only supports the `password`, `refresh_token` and `authorization_code` grants; there is no client-credentials-only grant. Host API calls always act *as a staff user*. The email and password are used **once** and are **never stored**. After that, only the refresh token is used.
+
+**Automatic refresh:** the server refreshes the access token ~60 seconds before it expires, and on any `401`. It retries the request once and saves the rotated tokens to `.env`. If the refresh fails (for example, the refresh token expired or was revoked), the tool tells you to run `uv run auth_setup.py` again. The running server picks up the new login automatically.
 
 ---
 
@@ -138,7 +163,7 @@ Use **absolute paths**: Claude Desktop does not load your shell `PATH`. `which u
 | `MOMENCE_BASE_URL` | no | Defaults to `https://api.momence.com/api/v2` |
 | `MOMENCE_LOG_LEVEL` | no | `DEBUG` / `INFO` (default) / `WARNING` |
 
-Logs go to **stderr only**, because stdout carries the MCP protocol. In Claude Code, run `claude --debug` to see them; in Claude Desktop, check `~/Library/Logs/Claude/mcp-server-momence.log`.
+Logs go to **stderr only**, because stdout carries the MCP protocol. In Claude Code, use `claude --debug`. In Claude Desktop, see `~/Library/Logs/Claude/mcp-server-momence.log` (macOS) or `%APPDATA%\Claude\logs\mcp-server-momence.log` (Windows).
 
 ---
 
@@ -154,27 +179,40 @@ Card payments aren't supported. Momence's host checkout currently only accepts m
 
 ---
 
+## Updating
+
+```bash
+cd ~/momence-mcp && git pull && uv sync          # macOS
+```
+```powershell
+cd $env:USERPROFILE\momence-mcp; git pull; uv sync   # Windows
+```
+Then restart Claude Code or Claude Desktop.
+
 ## Troubleshooting
 
 | Symptom | Fix |
 |---|---|
-| "Momence is not authenticated…" | Run `uv run auth_setup.py` |
+| "Momence is not authenticated…" | Run `uv run auth_setup.py` in the project folder |
 | "token refresh failed" | Refresh token expired or revoked: run `uv run auth_setup.py` again |
+| `uv: command not found` right after install | Open a new terminal (the installer added `~/.local/bin` to your PATH) |
+| Windows: "running scripts is disabled on this system" | Use `powershell -ExecutionPolicy Bypass -File .\install-windows.ps1` |
 | `HTTP 403` | The staff user lacks permission for that action in Momence |
 | `err-incompatible-membership`, `err-session-is-full`, … | A Momence business-rule error; the message explains what went wrong |
-| Server not listed in `/mcp` | Re-run `install-mac.sh`, or check `claude mcp list` / `claude mcp get momence` |
-| Claude Desktop shows "spawn uv ENOENT" | Use the absolute path to `uv` in `command` |
+| Server not listed in `/mcp` | Re-run the installer, or check `claude mcp list` / `claude mcp get momence` |
+| Claude Desktop: "spawn uv ENOENT" | Use the absolute path to `uv` in `command` (`which uv` / `where uv`) |
 
 ## Security notes
-- `.env` holds live credentials. It is gitignored and created with `chmod 600`. Never commit or share it.
+- `.env` holds live credentials. It is gitignored, and on macOS it is created with `chmod 600`. Never commit or share it.
 - Each install (each studio / client) should run `auth_setup.py` with its **own** credentials.
 - To revoke access, remove the API client or staff user in Momence, or delete `.env`.
 
 ## Project layout
 ```
-server.py         MCP server + tools (stdio)
-momence_auth.py   shared OAuth token helpers
-auth_setup.py     one-time login CLI
-install-mac.sh    macOS one-shot installer
-.env.example      config template
+server.py            MCP server + tools (stdio)
+momence_auth.py      shared OAuth token helpers
+auth_setup.py        one-time Momence login CLI
+install-mac.sh       macOS installer
+install-windows.ps1  Windows installer
+.env.example         config template
 ```
