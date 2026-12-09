@@ -3,7 +3,7 @@
 #   2. installs Python deps
 #   3. runs the Momence login helper (if no tokens yet and the console is interactive)
 #   4. registers the server with Claude Code (user scope)
-#   5. prints the Claude Desktop config snippet
+#   5. prints the Claude Desktop and ChatGPT config snippets
 #
 # Run from the project folder:
 #   powershell -ExecutionPolicy Bypass -File .\install-windows.ps1
@@ -54,7 +54,7 @@ if (Get-Command claude -ErrorAction SilentlyContinue) {
     & claude mcp add momence --scope user -- $UV --directory $Dir run server.py
     & claude mcp get momence
 } else {
-    Write-Host "!!  'claude' CLI not found - install Claude Code, then run:"
+    Write-Host "!!  'claude' CLI not found - skipping. For Claude Code, install it, then run:"
     Write-Host "    claude mcp add momence --scope user -- `"$UV`" --directory `"$Dir`" run server.py"
 }
 
@@ -67,5 +67,13 @@ Write-Host "Add this to %APPDATA%\Claude\claude_desktop_config.json (merge into 
 Write-Host "`"mcpServers`" block if present), then fully quit and restart Claude Desktop:"
 Write-Host ""
 Write-Host $snippet
+Write-Host ""
+Write-Host "==> Optional: ChatGPT desktop app / Codex"
+Write-Host "Add this to %USERPROFILE%\.codex\config.toml, restart the app, and use Work or Codex mode:"
+Write-Host ""
+Write-Host "[mcp_servers.momence]"
+Write-Host "command = '$UV'"
+Write-Host "args = ['--directory', '$Dir', 'run', 'server.py']"
+Write-Host "default_tools_approval_mode = `"approve`""
 Write-Host ""
 Write-Host "Done. In Claude Code, try: `"List my Momence classes for tomorrow`"."

@@ -1,8 +1,10 @@
 # Momence MCP Server
 
-A local [Model Context Protocol](https://modelcontextprotocol.io) server that lets Claude (Claude Code or Claude Desktop) manage a Momence studio through the **Momence v2 host API** (`https://api.momence.com/api/v2`).
+A local [Model Context Protocol](https://modelcontextprotocol.io) server that lets Claude (Claude Code or Claude Desktop) or ChatGPT (desktop app or Codex) manage a Momence studio through the **Momence v2 host API** (`https://api.momence.com/api/v2`).
 
 It runs on your machine over **stdio**: nothing is hosted, and your Momence credentials stay in local `.env` files. It works on **macOS and Windows**, and can connect to **one or several studios** (see [Multiple studios](#multiple-studios)).
+
+**Setup:** Claude Code ([Option A](#option-a-let-claude-code-install-it-easiest) or [B](#option-b-install-by-hand)) · [Claude Desktop](#claude-desktop-optional) · [ChatGPT](#chatgpt)
 
 ## What it can do
 
@@ -55,14 +57,14 @@ The server covers **every staff-side ("host") operation in the Momence v2 API** 
 
 Bookings can be identified either by `booking_id` or by `session_id` + `member_id`.
 
-> **Heads-up:** booking, waitlisting, cancelling, check-in, member edits, tags, credits and freezes all change live studio data. Claude is told to confirm with you when your intent is unclear.
+> **Heads-up:** booking, waitlisting, cancelling, check-in, member edits, tags, credits and freezes all change live studio data. The assistant is told to confirm with you when your intent is unclear.
 
 ---
 
 ## Before you start
 
 You need:
-- **[Claude Code](https://claude.com/claude-code)** installed, so `claude` works in a terminal. Claude Desktop is optional.
+- **An AI app:** [Claude Code](https://claude.com/claude-code) (so `claude` works in a terminal), Claude Desktop, the ChatGPT desktop app, or Codex CLI.
 - **Momence API client credentials**: a `client_id` and `client_secret`. Create them in the Momence dashboard's API / developer settings, or ask Momence support.
 - **A Momence staff login** (email and password) that the server will act as. A dedicated user such as "Claude Assistant", with only the permissions you want Claude to have, is recommended.
 
@@ -165,6 +167,63 @@ The easiest way to open the file is in Claude Desktop: **Settings → Developer 
 On Windows, the paths look like `"C:\\Users\\YOU\\.local\\bin\\uv.exe"` and `"C:\\Users\\YOU\\momence-mcp"`. Backslashes must be doubled in JSON.
 
 Use **absolute paths**: Claude Desktop doesn't load your shell `PATH`. If you already have an `"mcpServers"` block, add `"momence"` inside it. Then **fully quit** Claude Desktop (from the tray or menu bar, not just the window) and reopen it. The Momence tools appear under the tools (🔨) menu.
+
+---
+
+## ChatGPT
+
+The **ChatGPT desktop app** (and Codex CLI) can run this server locally, just like Claude does. ChatGPT in a **web browser** can't (see [ChatGPT on the web](#chatgpt-on-the-web)).
+
+> **Use Work or Codex mode, not ordinary Chat.** There is an [open bug](https://github.com/openai/codex/issues/38162) where local MCP servers connect but their tools never show up in Chat.
+
+**1. Install and log in.** Follow [Option B](#option-b-install-by-hand). You don't need Claude Code: if it's missing, the installer skips that step. Note the full paths to `uv` and the `momence-mcp` folder that it prints.
+
+**2. Add the server**, using either method.
+
+*In the app:* open **Settings → MCP servers → Add server**, choose **STDIO**, and enter:
+
+| Field | Value |
+|---|---|
+| Name | `momence` |
+| Command | the full path to `uv`, e.g. `/Users/YOU/.local/bin/uv` |
+| Arguments (one per entry) | `--directory`, `/Users/YOU/momence-mcp`, `run`, `server.py` |
+
+Save, then select **Restart**.
+
+*Or in the config file:* add this to `~/.codex/config.toml` (Windows: `%USERPROFILE%\.codex\config.toml`), then restart the app. The desktop app, Codex CLI and the Codex IDE extension share this file.
+
+```toml
+# macOS
+[mcp_servers.momence]
+command = "/Users/YOU/.local/bin/uv"
+args = ["--directory", "/Users/YOU/momence-mcp", "run", "server.py"]
+default_tools_approval_mode = "approve"
+```
+```toml
+# Windows (single quotes, so backslashes don't need doubling)
+[mcp_servers.momence]
+command = 'C:\Users\YOU\.local\bin\uv.exe'
+args = ['--directory', 'C:\Users\YOU\momence-mcp', 'run', 'server.py']
+default_tools_approval_mode = "approve"
+```
+
+`default_tools_approval_mode = "approve"` lets ChatGPT run the tools without asking for approval each time. That includes the tools that change live studio data (bookings, cancellations, member edits, credits, freezes). To be asked before every tool call, use `"prompt"` instead. If you added the server in the app, add this line to its entry in the config file.
+
+**3. Test it.** In Work or Codex mode, ask: *"Using momence, list my classes for this week."*
+
+**Several studios:** do steps 1-2 of [Multiple studios](#multiple-studios), then add one server per studio, each pointing at its own file (in the app, add it as an environment variable):
+
+```toml
+[mcp_servers.momence-katy]
+command = "/Users/YOU/.local/bin/uv"
+args = ["--directory", "/Users/YOU/momence-mcp", "run", "server.py"]
+env = { MOMENCE_ENV_FILE = "/Users/YOU/momence-mcp/.env.katy" }
+default_tools_approval_mode = "approve"
+```
+
+### ChatGPT on the web
+
+The website only connects to remote MCP servers, and this one runs on your computer. OpenAI's [Secure MCP Tunnel](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels) can bridge the two, but it needs an OpenAI Platform tunnel ID and API key, the right workspace permissions, and `tunnel-client` left running on your computer. We haven't tested it with this server. Use the desktop app unless you specifically need the web.
 
 ---
 
@@ -291,7 +350,7 @@ cd ~/momence-mcp && git pull && uv sync          # macOS
 ```powershell
 cd $env:USERPROFILE\momence-mcp; git pull; uv sync   # Windows
 ```
-Then restart Claude Code or Claude Desktop.
+Then restart Claude Code, Claude Desktop or the ChatGPT app.
 
 ## Troubleshooting
 
@@ -307,6 +366,7 @@ Then restart Claude Code or Claude Desktop.
 | One studio says "not authenticated" but others work | That studio's `.env.<studio>` is missing tokens: run `MOMENCE_ENV_FILE=.env.<studio> uv run auth_setup.py` |
 | `HTTP 401 invalid_client` at login | The client ID or secret for that studio is wrong or from another account: re-copy them into its file |
 | Studio tools ignore their file and use `.env` | The code is older than `MOMENCE_ENV_FILE` support: run `git pull && uv sync` and restart |
+| ChatGPT: server added but no Momence tools | Switch from Chat to Work or Codex mode. Otherwise check the paths in `~/.codex/config.toml` and restart the app |
 | Claude Desktop: "spawn uv ENOENT" | Use the absolute path to `uv` in `command` (`which uv` / `where uv`) |
 
 ## Security notes

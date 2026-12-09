@@ -4,7 +4,7 @@
 #   2. installs Python deps
 #   3. runs the Momence login helper (if no tokens yet)
 #   4. registers the server with Claude Code (user scope)
-#   5. prints the Claude Desktop config snippet
+#   5. prints the Claude Desktop and ChatGPT config snippets
 #
 # Usage:  ./install-mac.sh              (interactive)
 #         ./install-mac.sh --skip-auth  (skip Momence login, e.g. when run by Claude Code)
@@ -50,7 +50,7 @@ if command -v claude >/dev/null 2>&1; then
   claude mcp add momence --scope user -- "$UV" --directory "$DIR" run server.py
   claude mcp list | grep -i momence || true
 else
-  echo "!!  'claude' CLI not found - install Claude Code, then run:"
+  echo "!!  'claude' CLI not found - skipping. For Claude Code, install it, then run:"
   echo "    claude mcp add momence --scope user -- \"$UV\" --directory \"$DIR\" run server.py"
 fi
 
@@ -69,6 +69,14 @@ Add this to ~/Library/Application Support/Claude/claude_desktop_config.json
     }
   }
 }
+
+==> Optional: ChatGPT desktop app / Codex
+Add this to ~/.codex/config.toml, restart the app, and use Work or Codex mode:
+
+[mcp_servers.momence]
+command = "$UV"
+args = ["--directory", "$DIR", "run", "server.py"]
+default_tools_approval_mode = "approve"
 
 Done. In Claude Code, try: "List my Momence classes for tomorrow".
 EOF
